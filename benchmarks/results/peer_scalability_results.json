@@ -1,0 +1,62 @@
+[
+  {
+    "category": "concurrent_libp2p_loopback",
+    "provider_count": 1,
+    "file_size_bytes": 1048576,
+    "chunk_size_bytes": 32768,
+    "runs": 3,
+    "total_duration_ms": {
+      "count": 3,
+      "mean_ms": 667.6599,
+      "std_ms": 230.19146553081993,
+      "p50_ms": 525.2481,
+      "p95_ms": 992.3837,
+      "p99_ms": 992.3837,
+      "min_ms": 485.3479,
+      "max_ms": 992.3837
+    },
+    "aggregate_mb_s": 1.497768549526488,
+    "per_provider_mb_s": 1.497768549526488,
+    "success_rate": 1
+  },
+  {
+    "category": "concurrent_libp2p_loopback",
+    "provider_count": 2,
+    "file_size_bytes": 1048576,
+    "chunk_size_bytes": 32768,
+    "runs": 3,
+    "total_duration_ms": {
+      "count": 3,
+      "mean_ms": 672.2856,
+      "std_ms": 156.83199949253554,
+      "p50_ms": 591.0766,
+      "p95_ms": 891.6308,
+      "p99_ms": 891.6308,
+      "min_ms": 534.1494,
+      "max_ms": 891.6308
+    },
+    "aggregate_mb_s": 1.4874630662920638,
+    "per_provider_mb_s": 0.7437315331460319,
+    "success_rate": 1
+  },
+  {
+    "category": "concurrent_libp2p_loopback",
+    "provider_count": 4,
+    "file_size_bytes": 1048576,
+    "chunk_size_bytes": 32768,
+    "runs": 3,
+    "total_duration_ms": {
+      "count": 3,
+      "mean_ms": 504.6109333333333,
+      "std_ms": 67.87183586713678,
+      "p50_ms": 516.8154,
+      "p95_ms": 580.9597,
+      "p99_ms": 580.9597,
+      "min_ms": 416.0577,
+      "max_ms": 580.9597
+    },
+    "aggregate_mb_s": 1.9817247981415123,
+    "per_provider_mb_s": 0.49543119953537806,
+    "success_rate": 1
+  }
+]

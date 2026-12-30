@@ -159,19 +159,6 @@ go build -o bin/bootstrap ./network/cmd/bootstrap
 go build -o bin/relay ./network/cmd/relay
 ```
 
-## 🧪 Testing Locally
-
-> [!IMPORTANT]
-> **Notice for Local Testing:**
-> All local multi-terminal testing, role simulations, and verification suites must be executed against the **`local`** branch of the repository:
-> 👉 **[https://github.com/devlup-labs/CIPHER/tree/local](https://github.com/devlup-labs/CIPHER/tree/local)**
->
-> ```bash
-> git clone https://github.com/devlup-labs/CIPHER.git
-> cd CIPHER
-> git checkout local
-> ```
-
 ### Dedicated Platform Testing Guides
 Detailed installation instructions, system permissions, external dependencies, and OS-specific run commands:
 

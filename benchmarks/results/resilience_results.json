@@ -1,0 +1,26 @@
+[
+  {
+    "scenario": "partial_replica_missing_chunks_failover",
+    "passed": true,
+    "duration_ms": 183.3552,
+    "notes": "50/50 split across 2 providers; scheduler requeues ErrRemoteChunkNotFound misses"
+  },
+  {
+    "scenario": "provider_disconnected_failover",
+    "passed": true,
+    "duration_ms": 226.6586,
+    "notes": "First candidate closed before transfer; healthy second provider completes full file"
+  },
+  {
+    "scenario": "forged_eip712_ticket_rejection",
+    "passed": true,
+    "duration_ms": 0.6891,
+    "notes": "Bit-flipped signature rejected by TicketSigner.Verify"
+  },
+  {
+    "scenario": "tampered_merkle_proof_rejection",
+    "passed": true,
+    "duration_ms": 16.1702,
+    "notes": "1-bit tampered chunk hash rejected by VerifyChallengeResponse"
+  }
+]
