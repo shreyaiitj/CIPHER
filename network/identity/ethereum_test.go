@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -34,7 +35,7 @@ func TestEthereumIdentity_LoadOrCreate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to stat key file: %v", err)
 	}
-	if info.Mode().Perm() != 0600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Errorf("Expected file permissions 0600, got %o", info.Mode().Perm())
 	}
 

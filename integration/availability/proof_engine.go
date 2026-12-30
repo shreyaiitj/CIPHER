@@ -3,6 +3,7 @@ package availability
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	verification "cipher/availability/availability-contracts/verification"
 	"cipher/network/content/core"
 	"cipher/network/content/manifest"
-
 )
 
 // ProviderProofEngine generates cryptographic chunk possession proofs in response
@@ -24,7 +24,7 @@ type ProviderProofEngine struct {
 	privKey      ed25519.PrivateKey
 	pubKey       ed25519.PublicKey
 	chunkSource  core.ChunkSource
-	trees        map[string]*MerkleTree // fileID -> MerkleTree
+	trees        map[string]*MerkleTree    // fileID -> MerkleTree
 	chunkPayload map[string]map[int][]byte // fileID -> chunkIndex -> rawBytes
 }
 
@@ -145,7 +145,12 @@ func (e *ProviderProofEngine) generateResponse(challenge availabilitytypes.Chall
 							leafHashes := make([][]byte, len(m.ChunkIDs))
 							for i, cid := range m.ChunkIDs {
 								leafHashes[i] = make([]byte, 32)
-								copy(leafHashes[i], cid[:])
+								chunk, err := e.chunkSource.GetChunk(ctx, cid)
+								if err != nil || chunk == nil {
+									return verification.ChallengeResponse{}, fmt.Errorf("failed to load chunk %d for file %q: %w", i, challenge.FileID, err)
+								}
+								hash := sha256.Sum256(chunk.Data)
+								leafHashes[i] = append([]byte(nil), hash[:]...)
 							}
 							newTree, err := NewMerkleTree(leafHashes)
 							if err == nil {
@@ -163,7 +168,6 @@ func (e *ProviderProofEngine) generateResponse(challenge availabilitytypes.Chall
 	if !ok || tree == nil {
 		return verification.ChallengeResponse{}, fmt.Errorf("file %q not found on provider", challenge.FileID)
 	}
-
 
 	if challenge.ChunkID < 0 || challenge.ChunkID >= tree.LeafCount() {
 		return verification.ChallengeResponse{}, fmt.Errorf("chunk index %d out of bounds [0, %d)", challenge.ChunkID, tree.LeafCount())
