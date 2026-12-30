@@ -140,14 +140,22 @@ func (h *StreamHandler) handleRequestChunk(s network.Stream, msg *Message) {
 		signedTicket, err := ParseTicket(ackMsg.Payload)
 		if err != nil {
 			log.Printf("[Chunk Protocol] Failed to parse ticket for chunk %x: %v", chunkID, err)
+			WriteMessage(s, BuildError(ErrBadRequest, "invalid ticket payload"))
 			return
 		}
+
 		if h.ticketHandler != nil {
 			if err := h.ticketHandler(signedTicket); err != nil {
 				log.Printf("[Chunk Protocol] Ticket verification rejected for chunk %x: %v", chunkID, err)
 				WriteMessage(s, BuildError(ErrPermissionDenied, fmt.Sprintf("invalid ticket: %v", err)))
 				return
 			}
+		}
+
+		// Confirm successful ticket verification before accepting another request.
+		if err := WriteMessage(s, BuildAck(chunkID, 0)); err != nil {
+			log.Printf("[Chunk Protocol] Failed to send ticket ACK for chunk %x: %v", chunkID, err)
+			return
 		}
 	} else if ackMsg.Type != MsgAck {
 		log.Printf("[Chunk Protocol] Expected ACK or Ticket, got type %d", ackMsg.Type)

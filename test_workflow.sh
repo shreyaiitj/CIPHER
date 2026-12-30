@@ -78,11 +78,24 @@ TMP_DIRS="store_p1 store_pub store_client test_orig.dat test_recovered.dat"
 TMP_LOGS="provider.log publisher.log consumer.log anvil.log"
 
 cleanup() {
-    echo -e "\n${YELLOW}[*] Cleaning up background processes and temporary files...${NC}"
+    local exit_code=$?
+
+    echo -e "\n${YELLOW}[*] Cleaning up background processes...${NC}"
     kill $PROV_PID $ANVIL_PID 2>/dev/null || true
-    rm -rf $TMP_DIRS $TMP_LOGS bin 2>/dev/null || true
+
+    if [ "$exit_code" -eq 0 ]; then
+        echo -e "${GREEN}[*] Workflow succeeded. Removing temporary files...${NC}"
+        rm -rf $TMP_DIRS $TMP_LOGS bin 2>/dev/null || true
+    else
+        echo -e "${RED}[!] Workflow failed (exit code: $exit_code). Preserving diagnostic files.${NC}"
+        echo "Logs and temporary files have been retained for debugging."
+    fi
+
+    return "$exit_code"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ------------------------------------------------------------------------------
 # PHASE 1: SMART CONTRACT VALIDATION (PAYMENTS & AVAILABILITY ESCROW)
@@ -198,9 +211,25 @@ echo -e "${BOLD}[*] Starting Storage Provider with EVM Ticket & Availability Ver
 ./bin/provider -p 49010 -ws-port 0 -identity ./store_p1/p1.key -store ./store_p1 \
   --eth-rpc http://127.0.0.1:8545 --entropy-addr "$ENTROPY_ADDR" --availability > provider.log 2>&1 &
 PROV_PID=$!
-sleep 2
 
-PROV_ADDR=$(grep "127.0.0.1/tcp/49010/p2p/" provider.log | head -n 1 | awk '{print $NF}')
+PROV_ADDR=""
+for attempt in $(seq 1 20); do
+    if ! kill -0 "$PROV_PID" 2>/dev/null; then
+        echo -e "${RED}[ERROR] Provider exited during startup.${NC}"
+        cat provider.log
+        exit 1
+    fi
+    PROV_ADDR=$(grep -m1 -oE '/ip4/127\.0\.0\.1/tcp/49010/p2p/[^[:space:]]+' provider.log || true)
+    if [ -n "$PROV_ADDR" ]; then
+        break
+    fi
+    sleep 1
+done
+if [ -z "$PROV_ADDR" ]; then
+    echo -e "${RED}[ERROR] Provider did not become ready within 20 seconds.${NC}"
+    cat provider.log
+    exit 1
+fi
 echo -e "  - Provider Multiaddr:  ${BOLD}$PROV_ADDR${NC}"
 
 # Seed 128 KiB test payload
@@ -209,7 +238,7 @@ ORIG_HASH=$(compute_sha256 test_orig.dat)
 echo -e "  - Original SHA-256:    ${BOLD}$ORIG_HASH${NC}"
 
 echo -e "${BOLD}[*] Ingesting, pushing content, and verifying availability challenge...${NC}"
-./bin/publisher -file test_orig.dat -providers "$PROV_ADDR" -push -challenge > publisher.log 2>&1
+MSYS_NO_PATHCONV=1 ./bin/publisher -file test_orig.dat -providers "$PROV_ADDR" -push -challenge > publisher.log 2>&1
 CONTENT_ID=$(grep "ContentID     :" publisher.log | awk '{print $NF}')
 KEY=$(grep "Decryption Key:" publisher.log | awk '{print $NF}')
 
@@ -223,7 +252,7 @@ fi
 
 # Run Consumer to download chunks while issuing EIP-712 tickets
 echo -e "${BOLD}[*] Consumer downloading chunks while issuing signed EIP-712 payment tickets...${NC}"
-./bin/consumer -p 49020 -ws-port 0 -identity ./store_client/client.key -store ./store_client \
+MSYS_NO_PATHCONV=1 ./bin/consumer -p 49020 -ws-port 0 -identity ./store_client/client.key -store ./store_client \
   -d "$PROV_ADDR" -fetch "$CONTENT_ID" -key "$KEY" -out test_recovered.dat \
   --eth-rpc http://127.0.0.1:8545 --eth-key "$CLIENT_ETH_KEY" \
   --entropy-addr "$ENTROPY_ADDR" --provider-eth-addr "$PROVIDER_ETH_ADDR" > consumer.log 2>&1
@@ -236,11 +265,21 @@ if [ "$ORIG_HASH" != "$RECOVERED_HASH" ]; then
 fi
 echo -e "${GREEN}[✓] Data transfer integrity confirmed bit-for-bit ($RECOVERED_HASH)!${NC}"
 
-# Verify tickets
-TICKET_COUNT=$(grep -c "Received valid ticket" provider.log || true)
-echo -e "${GREEN}[✓] Provider received and verified $TICKET_COUNT / 4 payment tickets over P2P wire!${NC}"
+# Verify tickets (wait for asynchronous provider processing)
+echo -e "${BOLD}[*] Waiting for provider to verify all 4 payment tickets...${NC}"
+
+TICKET_COUNT=0
+for attempt in $(seq 1 10); do
+    TICKET_COUNT=$(grep -c "Received & verified authentic ticket" provider.log || true)
+    if [ "$TICKET_COUNT" -ge 4 ]; then
+        break
+    fi
+    sleep 1
+done
+
+echo -e "${GREEN}[?] Provider received and verified $TICKET_COUNT / 4 payment tickets over P2P wire!${NC}"
 if [ "$TICKET_COUNT" -lt 4 ]; then
-    echo -e "${RED}[❌ FAILED] Expected 4 valid payment tickets, found $TICKET_COUNT${NC}"
+    echo -e "${RED}[? FAILED] Expected 4 valid payment tickets, found $TICKET_COUNT after 10 seconds.${NC}"
     cat provider.log
     exit 1
 fi

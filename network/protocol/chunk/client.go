@@ -136,28 +136,56 @@ func (c *Client) FetchChunk(ctx context.Context, chunkID core.ChunkID) (*core.Ch
 	// Set the expected ChunkID
 	chunk.Header.ID = chunkID
 
-	// Send Ticket if generator is configured, otherwise send standard ACK
+	// Send Ticket if generator is configured, otherwise send standard ACK.
 	if c.ticketGenerator != nil {
 		signedTicket, err := c.ticketGenerator(chunkID)
 		if err != nil {
 			log.Printf("[Chunk Protocol] Failed to generate ticket for %x: %v", chunkID, err)
 			return nil, fmt.Errorf("failed to generate ticket: %w", err)
 		}
+
 		ticketMsg, err := BuildTicket(signedTicket)
 		if err != nil {
 			return nil, fmt.Errorf("failed to build ticket message: %w", err)
 		}
+
 		if err := WriteMessage(c.stream, ticketMsg); err != nil {
 			log.Printf("[Chunk Protocol] Failed to send ticket for %x: %v", chunkID, err)
 			return nil, fmt.Errorf("failed to send ticket message: %w", err)
 		}
+
+		// Wait for the provider to accept or reject the ticket.
+		ticketResp, err := ReadMessage(c.stream)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read ticket verification response: %w", err)
+		}
+
+		if ticketResp.Type == MsgError {
+			code, msg, _ := ParseError(ticketResp.Payload)
+			return nil, fmt.Errorf("ticket rejected by provider (code %d): %s", code, msg)
+		}
+
+		if ticketResp.Type != MsgAck {
+			return nil, fmt.Errorf("expected ACK after ticket, got message type %d", ticketResp.Type)
+		}
+
+		ackID, status, err := ParseAck(ticketResp.Payload)
+		if err != nil {
+			return nil, fmt.Errorf("invalid ticket ACK: %w", err)
+		}
+
+		if ackID != chunkID {
+			return nil, fmt.Errorf("ticket ACK chunk ID mismatch")
+		}
+
+		if status != 0 {
+			return nil, fmt.Errorf("ticket was not accepted: status %d", status)
+		}
 	} else {
-		// Send ACK (optional fire-and-forget)
 		ack := BuildAck(chunkID, 0)
 		if err := WriteMessage(c.stream, ack); err != nil {
 			log.Printf("[Chunk Protocol] Failed to send ACK for %x: %v", chunkID, err)
 		}
 	}
-
 	return chunk, nil
 }

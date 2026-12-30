@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"math/big"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -233,19 +234,14 @@ func TestChunkProtocol_TicketPayment_RejectedInvalidSignature(t *testing.T) {
 		}, nil
 	})
 
-	// First chunk will be served, but ticket will be rejected by provider, terminating the stream
+	// The provider must reject the forged ticket and report the rejection.
 	_, err = client.FetchChunk(ctx, m.ChunkIDs[0])
-	if err != nil {
-		t.Fatalf("First chunk fetch failed before ticket rejection: %v", err)
+	if err == nil {
+		t.Fatal("Expected forged ticket to be rejected by provider")
 	}
 
-	// Give handler a moment to process the rejected ticket and terminate stream
-	time.Sleep(30 * time.Millisecond)
-
-	// Subsequent chunk fetch must fail because provider closed the stream on ticket rejection
-	_, err = client.FetchChunk(ctx, m.ChunkIDs[1])
-	if err == nil {
-		t.Fatal("Expected error on subsequent chunk fetch after forged ticket, got nil")
+	if !strings.Contains(err.Error(), "ticket rejected by provider") {
+		t.Fatalf("Expected ticket rejection error, got: %v", err)
 	}
 
 	mu.Lock()
@@ -294,4 +290,3 @@ func TestChunkProtocol_TicketPayment_TamperedChunkIndex(t *testing.T) {
 		t.Fatal("Expected signature verification to FAIL for tampered face value, but it passed")
 	}
 }
-
